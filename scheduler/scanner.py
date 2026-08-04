@@ -156,6 +156,8 @@ class DivergenceScanner:
                             )
                         else:
                             logger.error(f"خطا در ارسال پیام تلگرام: {e}")
+                    
+                    await asyncio.sleep(0.3)
 
                 if messages:
                     logger.info(f"📨 {len(messages)} سیگنال ارسال شد.")

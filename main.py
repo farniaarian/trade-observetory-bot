@@ -72,6 +72,20 @@ def init_data_source():
 #  Main
 # ═════════════════════════════════════════════════════════════
 
+import asyncio
+from telegram.request import HTTPXRequest
+from telegram.error import TimedOut, NetworkError
+
+
+async def global_error_handler(update, context):
+    """مدیریت خطاهای غیرمنتظره و تایم‌اوت‌های شبکه"""
+    err = context.error
+    if isinstance(err, (TimedOut, NetworkError)):
+        logger.warning(f"⚠️ خطای شبکه یا تایم‌اوت تلگرام: {err}")
+    else:
+        logger.error(f"❌ خطای غیرمنتظره: {err}", exc_info=context.error)
+
+
 def main():
     """راه‌اندازی و اجرای بات"""
     load_dotenv()
@@ -88,9 +102,22 @@ def main():
     # ساخت اسکنر
     scanner = DivergenceScanner()
 
+    # تنظیم درخواست‌های HTTPX با تایم‌اوت مناسب (۳۰ ثانیه)
+    request_config = HTTPXRequest(
+        connect_timeout=30.0,
+        read_timeout=30.0,
+        write_timeout=30.0,
+        pool_timeout=30.0,
+    )
+
     # ساخت بات تلگرام
     logger.info("🤖 در حال راه‌اندازی بات تلگرام...")
-    app = ApplicationBuilder().token(TELEGRAM_BOT_TOKEN).build()
+    app = (
+        ApplicationBuilder()
+        .token(TELEGRAM_BOT_TOKEN)
+        .request(request_config)
+        .build()
+    )
 
     # ذخیره اسکنر در bot_data برای دسترسی از هندلرها
     app.bot_data["scanner"] = scanner
@@ -98,6 +125,9 @@ def main():
     # ثبت هندلرها
     for handler in get_handlers():
         app.add_handler(handler)
+
+    # ثبت هندلر خطا
+    app.add_error_handler(global_error_handler)
 
     # شروع بات
     logger.info("✅ بات آماده است! در تلگرام /start بزنید.")

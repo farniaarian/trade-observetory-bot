@@ -2,8 +2,10 @@
 هندلرهای دستورات و callback‌های بات تلگرام
 شامل مدیریت نمادهای دلخواه (اضافه/حذف)
 """
+import asyncio
 import logging
 from datetime import datetime
+from telegram.error import TimedOut, NetworkError
 
 from telegram import Update
 from telegram.ext import (
@@ -446,15 +448,29 @@ async def _do_scan(update, context, is_callback=False):
         data["last_scan"] = datetime.now()
 
         if results:
+            chat_id = update.callback_query.message.chat_id if is_callback else update.message.chat_id
             for msg in results:
-                if is_callback:
+                try:
                     await context.bot.send_message(
-                        chat_id=update.callback_query.message.chat_id,
+                        chat_id=chat_id,
                         text=msg,
                         parse_mode="Markdown",
                     )
-                else:
-                    await update.message.reply_text(msg, parse_mode="Markdown")
+                except (TimedOut, NetworkError) as e:
+                    logger.warning(f"تایم‌اوت شبکه هنگام ارسال سیگنال، دوباره تلاش می‌شود: {e}")
+                    await asyncio.sleep(1.0)
+                    try:
+                        await context.bot.send_message(
+                            chat_id=chat_id,
+                            text=msg,
+                            parse_mode="Markdown",
+                        )
+                    except Exception as ex:
+                        logger.error(f"خطا در ارسال سیگنال: {ex}")
+                except Exception as e:
+                    logger.error(f"خطا در ارسال سیگنال: {e}")
+                
+                await asyncio.sleep(0.3)
 
             summary = f"✅ اسکن تمام شد! *{len(results)}* واگرایی یافت شد."
         else:
