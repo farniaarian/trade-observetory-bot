@@ -70,7 +70,15 @@ YFINANCE_SYMBOL_MAP = {
     "EURJPY": "EURJPY=X",
     "GBPJPY": "GBPJPY=X",
     "AUDJPY": "AUDJPY=X",
-    "XAUUSD": "GC=F",  # Gold futures as proxy
+    "XAUUSD": "GC=F",   # Gold futures
+    "XAGUSD": "SI=F",   # Silver futures
+    "COPPER": "HG=F",   # Copper futures (HG=F on Yahoo)
+    "XCUUSD": "HG=F",   # Copper futures
+    "USOUSD": "CL=F",   # Crude Oil futures
+    "WTI":    "CL=F",   # Crude Oil futures
+    "BRENT":  "BZ=F",   # Brent Crude futures
+    "BTCUSD": "BTC-USD",# Bitcoin
+    "ETHUSD": "ETH-USD",# Ethereum
 }
 
 # مپینگ تایم‌فریم به interval در yfinance

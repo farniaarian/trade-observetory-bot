@@ -120,18 +120,16 @@ class DivergenceScanner:
         """حلقه اسکن خودکار"""
         while self._running:
             try:
-                # دریافت تنظیمات کاربر
-                chat_id = TELEGRAM_CHAT_ID
-                if not chat_id:
-                    logger.warning("TELEGRAM_CHAT_ID تنظیم نشده.")
-                    await asyncio.sleep(SCAN_INTERVAL_SECONDS)
-                    continue
-
-                # دریافت نمادها و تایم‌فریم‌ها از user_data
-                # برای اسکن خودکار، از تنظیمات پیش‌فرض یا آخرین تنظیمات استفاده می‌کنیم
+                # دریافت نمادها، تایم‌فریم‌ها و chat_id از user_data یا config
                 user_data = context.user_data if hasattr(context, 'user_data') else {}
                 symbols = list(user_data.get("symbols", []))
                 timeframes = list(user_data.get("timeframes", []))
+                chat_id = user_data.get("chat_id") or TELEGRAM_CHAT_ID
+
+                if not chat_id or str(chat_id).startswith("YOUR_"):
+                    logger.warning("Chat ID معتبری پیدا نشد. در تلگرام /start بزنید یا TELEGRAM_CHAT_ID را تنظیم کنید.")
+                    await asyncio.sleep(SCAN_INTERVAL_SECONDS)
+                    continue
 
                 if not symbols or not timeframes:
                     logger.debug("نماد یا تایم‌فریمی انتخاب نشده. منتظر تنظیمات...")
@@ -151,7 +149,13 @@ class DivergenceScanner:
                             parse_mode="Markdown",
                         )
                     except Exception as e:
-                        logger.error(f"خطا در ارسال پیام تلگرام: {e}")
+                        if "Chat not found" in str(e):
+                            logger.error(
+                                f"خطا در ارسال پیام به chat_id={chat_id}: Chat not found! "
+                                "ابتدا در تلگرام به بات دستور /start را ارسال کنید."
+                            )
+                        else:
+                            logger.error(f"خطا در ارسال پیام تلگرام: {e}")
 
                 if messages:
                     logger.info(f"📨 {len(messages)} سیگنال ارسال شد.")

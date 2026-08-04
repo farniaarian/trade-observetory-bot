@@ -62,7 +62,9 @@ def get_user_data(context: ContextTypes.DEFAULT_TYPE) -> dict:
 
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """هندلر دستور /start"""
-    get_user_data(context)
+    data = get_user_data(context)
+    if update.effective_chat:
+        data["chat_id"] = update.effective_chat.id
 
     welcome = (
         "🤖 *بات تشخیص واگرایی RSI فارکس*\n\n"
@@ -105,6 +107,8 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await query.answer()
 
     data = get_user_data(context)
+    if update.effective_chat:
+        data["chat_id"] = update.effective_chat.id
     cb_data = query.data
 
     # ─── Main Menu ───
@@ -306,16 +310,23 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 
 def _guess_yfinance_symbol(symbol: str) -> str:
-    """حدس زدن نماد yfinance بر اساس نماد فارکس"""
+    """حدس زدن نماد yfinance بر اساس نماد فارکس یا کمودیتی"""
     # اگر قبلاً در مپینگ هست
     if symbol in YFINANCE_SYMBOL_MAP:
         return YFINANCE_SYMBOL_MAP[symbol]
 
-    # نمادهای طلا و نقره
+    # نمادهای خاص (طلا، مس، نفت، کریپتو)
     commodity_map = {
         "XAUUSD": "GC=F",
         "XAGUSD": "SI=F",
         "XAUEUR": "GC=F",
+        "COPPER": "HG=F",
+        "XCUUSD": "HG=F",
+        "USOUSD": "CL=F",
+        "WTI":    "CL=F",
+        "BRENT":  "BZ=F",
+        "BTCUSD": "BTC-USD",
+        "ETHUSD": "ETH-USD",
     }
     if symbol in commodity_map:
         yf = commodity_map[symbol]
