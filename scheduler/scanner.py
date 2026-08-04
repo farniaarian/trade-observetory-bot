@@ -1,0 +1,238 @@
+"""
+اسکنر دوره‌ای واگرایی
+بررسی خودکار نمادها و تایم‌فریم‌های انتخابی در فواصل زمانی مشخص
+"""
+import asyncio
+import logging
+from datetime import datetime, timedelta
+
+from config import (
+    RSI_PERIOD, CANDLE_COUNT, SCAN_INTERVAL_SECONDS,
+    SIGNAL_COOLDOWN_MINUTES, AVAILABLE_TIMEFRAMES,
+    TELEGRAM_CHAT_ID,
+)
+from data.mt5_fetcher import fetch_ohlc
+from analysis.rsi import calculate_rsi
+from analysis.divergence import scan_all_divergences, Divergence
+
+logger = logging.getLogger(__name__)
+
+
+class DivergenceScanner:
+    """
+    اسکنر واگرایی — بررسی دوره‌ای نمادها و ارسال سیگنال
+
+    Features:
+    - اسکن فوری (scan_once)
+    - اسکن خودکار با فاصله زمانی (start/stop)
+    - جلوگیری از سیگنال تکراری (cooldown)
+    """
+
+    def __init__(self):
+        self._running = False
+        self._task: asyncio.Task | None = None
+        # کش برای جلوگیری از سیگنال تکراری
+        # key: (symbol, timeframe, divergence_type) → value: last_sent_datetime
+        self._signal_cache: dict[tuple, datetime] = {}
+
+    @property
+    def is_running(self) -> bool:
+        return self._running
+
+    # ═════════════════════════════════════════════════════════
+    #  Single Scan
+    # ═════════════════════════════════════════════════════════
+
+    async def scan_once(
+        self,
+        symbols: list[str],
+        timeframes: list[str],
+    ) -> list[str]:
+        """
+        یک‌بار اسکن تمام نمادها و تایم‌فریم‌ها
+
+        Returns:
+            لیست پیام‌های فرمت شده واگرایی‌های یافت شده
+        """
+        messages = []
+
+        for symbol in symbols:
+            for tf in timeframes:
+                try:
+                    divergences = await self._analyze(symbol, tf)
+
+                    for div in divergences:
+                        # بررسی تکراری نبودن
+                        if self._is_duplicate(div):
+                            logger.debug(f"سیگنال تکراری: {div.symbol} {div.timeframe} {div.type.value}")
+                            continue
+
+                        msg = self._format_signal(div)
+                        messages.append(msg)
+                        self._mark_sent(div)
+
+                except Exception as e:
+                    logger.error(f"خطا در اسکن {symbol} ({tf}): {e}", exc_info=True)
+
+        return messages
+
+    async def _analyze(self, symbol: str, timeframe: str) -> list[Divergence]:
+        """آنالیز یک نماد در یک تایم‌فریم"""
+        # دریافت داده (sync call in async context)
+        loop = asyncio.get_event_loop()
+        df = await loop.run_in_executor(
+            None, fetch_ohlc, symbol, timeframe, CANDLE_COUNT
+        )
+
+        if df is None or df.empty:
+            return []
+
+        # محاسبه RSI
+        df = calculate_rsi(df, period=RSI_PERIOD)
+
+        # تشخیص واگرایی
+        divergences = scan_all_divergences(df, symbol=symbol, timeframe=timeframe)
+
+        return divergences
+
+    # ═════════════════════════════════════════════════════════
+    #  Auto Scan (Periodic)
+    # ═════════════════════════════════════════════════════════
+
+    async def start(self, context):
+        """شروع اسکن خودکار"""
+        if self._running:
+            logger.info("اسکنر قبلاً فعال است.")
+            return
+
+        self._running = True
+        self._task = asyncio.create_task(self._auto_scan_loop(context))
+        logger.info(f"▶️ اسکن خودکار شروع شد (هر {SCAN_INTERVAL_SECONDS} ثانیه)")
+
+    def stop(self):
+        """توقف اسکن خودکار"""
+        self._running = False
+        if self._task and not self._task.done():
+            self._task.cancel()
+        logger.info("⏹ اسکن خودکار متوقف شد.")
+
+    async def _auto_scan_loop(self, context):
+        """حلقه اسکن خودکار"""
+        while self._running:
+            try:
+                # دریافت تنظیمات کاربر
+                chat_id = TELEGRAM_CHAT_ID
+                if not chat_id:
+                    logger.warning("TELEGRAM_CHAT_ID تنظیم نشده.")
+                    await asyncio.sleep(SCAN_INTERVAL_SECONDS)
+                    continue
+
+                # دریافت نمادها و تایم‌فریم‌ها از user_data
+                # برای اسکن خودکار، از تنظیمات پیش‌فرض یا آخرین تنظیمات استفاده می‌کنیم
+                user_data = context.user_data if hasattr(context, 'user_data') else {}
+                symbols = list(user_data.get("symbols", []))
+                timeframes = list(user_data.get("timeframes", []))
+
+                if not symbols or not timeframes:
+                    logger.debug("نماد یا تایم‌فریمی انتخاب نشده. منتظر تنظیمات...")
+                    await asyncio.sleep(SCAN_INTERVAL_SECONDS)
+                    continue
+
+                logger.info(f"🔍 اسکن خودکار: {len(symbols)} نماد × {len(timeframes)} تایم‌فریم")
+
+                messages = await self.scan_once(symbols, timeframes)
+
+                # ارسال سیگنال‌ها
+                for msg in messages:
+                    try:
+                        await context.bot.send_message(
+                            chat_id=int(chat_id),
+                            text=msg,
+                            parse_mode="Markdown",
+                        )
+                    except Exception as e:
+                        logger.error(f"خطا در ارسال پیام تلگرام: {e}")
+
+                if messages:
+                    logger.info(f"📨 {len(messages)} سیگنال ارسال شد.")
+
+            except asyncio.CancelledError:
+                break
+            except Exception as e:
+                logger.error(f"خطا در حلقه اسکن خودکار: {e}", exc_info=True)
+
+            await asyncio.sleep(SCAN_INTERVAL_SECONDS)
+
+    # ═════════════════════════════════════════════════════════
+    #  Signal Formatting
+    # ═════════════════════════════════════════════════════════
+
+    def _format_signal(self, div: Divergence) -> str:
+        """فرمت‌دهی پیام سیگنال واگرایی"""
+        tf_label = AVAILABLE_TIMEFRAMES.get(div.timeframe, {}).get("label", div.timeframe)
+
+        # تعیین جهت حرکت قیمت و RSI
+        if div.type.name.startswith("REGULAR_BULLISH"):
+            price_dir = "↓ Lower Low"
+            rsi_dir = "↑ Higher Low"
+            signal = "🟢 سیگنال بازگشت صعودی"
+        elif div.type.name.startswith("REGULAR_BEARISH"):
+            price_dir = "↑ Higher High"
+            rsi_dir = "↓ Lower High"
+            signal = "🔴 سیگنال بازگشت نزولی"
+        elif div.type.name.startswith("HIDDEN_BULLISH"):
+            price_dir = "↑ Higher Low"
+            rsi_dir = "↓ Lower Low"
+            signal = "🟢 سیگنال ادامه روند صعودی"
+        else:  # HIDDEN_BEARISH
+            price_dir = "↓ Lower High"
+            rsi_dir = "↑ Higher High"
+            signal = "🔴 سیگنال ادامه روند نزولی"
+
+        msg = (
+            f"🔔 *واگرایی یافت شد!*\n"
+            f"{'━' * 28}\n\n"
+            f"📊 *نماد:* `{div.symbol}`\n"
+            f"⏰ *تایم‌فریم:* {tf_label} ({div.timeframe})\n"
+            f"{div.emoji} *نوع:* {div.type.value}\n\n"
+            f"💰 *قیمت:*\n"
+            f"  • نقطه ۱: `{div.point_a.price:.5f}` (کندل {div.point_a.index})\n"
+            f"  • نقطه ۲: `{div.point_b.price:.5f}` (کندل {div.point_b.index}) {price_dir}\n\n"
+            f"📉 *RSI:*\n"
+            f"  • نقطه ۱: `{div.point_a.rsi:.1f}` (کندل {div.point_a.index})\n"
+            f"  • نقطه ۲: `{div.point_b.rsi:.1f}` (کندل {div.point_b.index}) {rsi_dir}\n\n"
+            f"{signal}\n"
+            f"🕐 *زمان:* `{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}`"
+        )
+
+        return msg
+
+    # ═════════════════════════════════════════════════════════
+    #  Duplicate Prevention
+    # ═════════════════════════════════════════════════════════
+
+    def _cache_key(self, div: Divergence) -> tuple:
+        """کلید کش برای یک واگرایی"""
+        return (div.symbol, div.timeframe, div.type.name, div.point_b.index)
+
+    def _is_duplicate(self, div: Divergence) -> bool:
+        """بررسی تکراری بودن سیگنال"""
+        key = self._cache_key(div)
+        last_sent = self._signal_cache.get(key)
+
+        if last_sent is None:
+            return False
+
+        cooldown = timedelta(minutes=SIGNAL_COOLDOWN_MINUTES)
+        return datetime.now() - last_sent < cooldown
+
+    def _mark_sent(self, div: Divergence):
+        """ثبت سیگنال ارسال شده"""
+        key = self._cache_key(div)
+        self._signal_cache[key] = datetime.now()
+
+        # پاکسازی کش قدیمی (بیشتر از ۲۴ ساعت)
+        cutoff = datetime.now() - timedelta(hours=24)
+        self._signal_cache = {
+            k: v for k, v in self._signal_cache.items() if v > cutoff
+        }

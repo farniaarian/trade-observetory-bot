@@ -1,0 +1,288 @@
+"""
+تشخیص واگرایی بین نمودار قیمت و RSI
+
+انواع واگرایی:
+──────────────────────────────────────────────────────
+واگرایی معمولی صعودی (Regular Bullish):
+    قیمت: Lower Low  ←  RSI: Higher Low
+    → سیگنال بازگشت صعودی
+
+واگرایی معمولی نزولی (Regular Bearish):
+    قیمت: Higher High  ←  RSI: Lower High
+    → سیگنال بازگشت نزولی
+
+واگرایی مخفی صعودی (Hidden Bullish):
+    قیمت: Higher Low  ←  RSI: Lower Low
+    → سیگنال ادامه روند صعودی
+
+واگرایی مخفی نزولی (Hidden Bearish):
+    قیمت: Lower High  ←  RSI: Higher High
+    → سیگنال ادامه روند نزولی
+──────────────────────────────────────────────────────
+"""
+import logging
+from dataclasses import dataclass
+from enum import Enum
+
+import numpy as np
+import pandas as pd
+from scipy.signal import argrelextrema
+
+from config import PIVOT_ORDER, MAX_PIVOT_LOOKBACK
+
+logger = logging.getLogger(__name__)
+
+
+# ═════════════════════════════════════════════════════════════
+#  Data Models
+# ═════════════════════════════════════════════════════════════
+
+class DivergenceType(Enum):
+    REGULAR_BULLISH = "واگرایی صعودی معمولی (Regular Bullish)"
+    REGULAR_BEARISH = "واگرایی نزولی معمولی (Regular Bearish)"
+    HIDDEN_BULLISH = "واگرایی صعودی مخفی (Hidden Bullish)"
+    HIDDEN_BEARISH = "واگرایی نزولی مخفی (Hidden Bearish)"
+
+
+@dataclass
+class PivotPoint:
+    """نقطه پیوت (قله یا دره)"""
+    index: int        # ایندکس در DataFrame
+    price: float      # مقدار قیمت (close)
+    rsi: float        # مقدار RSI
+
+
+@dataclass
+class Divergence:
+    """واگرایی شناسایی شده"""
+    type: DivergenceType
+    point_a: PivotPoint    # نقطه قبلی (قدیمی‌تر)
+    point_b: PivotPoint    # نقطه فعلی (جدیدتر)
+    symbol: str = ""
+    timeframe: str = ""
+
+    @property
+    def emoji(self) -> str:
+        if self.type in (DivergenceType.REGULAR_BULLISH, DivergenceType.HIDDEN_BULLISH):
+            return "🟢"
+        return "🔴"
+
+    @property
+    def direction(self) -> str:
+        if self.type in (DivergenceType.REGULAR_BULLISH, DivergenceType.HIDDEN_BULLISH):
+            return "صعودی"
+        return "نزولی"
+
+
+# ═════════════════════════════════════════════════════════════
+#  Pivot Detection
+# ═════════════════════════════════════════════════════════════
+
+def find_peaks(series: np.ndarray, order: int = PIVOT_ORDER) -> np.ndarray:
+    """پیدا کردن قله‌ها (local maxima)"""
+    peaks = argrelextrema(series, np.greater_equal, order=order)[0]
+    return peaks
+
+
+def find_troughs(series: np.ndarray, order: int = PIVOT_ORDER) -> np.ndarray:
+    """پیدا کردن دره‌ها (local minima)"""
+    troughs = argrelextrema(series, np.less_equal, order=order)[0]
+    return troughs
+
+
+# ═════════════════════════════════════════════════════════════
+#  Divergence Detection Functions
+# ═════════════════════════════════════════════════════════════
+
+def detect_regular_bullish(
+    price: np.ndarray, rsi: np.ndarray, troughs: np.ndarray,
+    max_lookback: int = MAX_PIVOT_LOOKBACK,
+) -> list[Divergence]:
+    """
+    واگرایی صعودی معمولی:
+    قیمت Lower Low می‌زند اما RSI Higher Low می‌زند
+    """
+    divergences = []
+    if len(troughs) < 2:
+        return divergences
+
+    # فقط آخرین چند دره
+    recent = troughs[-max_lookback:]
+
+    for i in range(1, len(recent)):
+        idx_a = recent[i - 1]  # نقطه قبلی
+        idx_b = recent[i]      # نقطه فعلی
+
+        price_a, price_b = price[idx_a], price[idx_b]
+        rsi_a, rsi_b = rsi[idx_a], rsi[idx_b]
+
+        # قیمت: Lower Low  و  RSI: Higher Low
+        if price_b < price_a and rsi_b > rsi_a:
+            divergences.append(Divergence(
+                type=DivergenceType.REGULAR_BULLISH,
+                point_a=PivotPoint(idx_a, price_a, rsi_a),
+                point_b=PivotPoint(idx_b, price_b, rsi_b),
+            ))
+
+    return divergences
+
+
+def detect_regular_bearish(
+    price: np.ndarray, rsi: np.ndarray, peaks: np.ndarray,
+    max_lookback: int = MAX_PIVOT_LOOKBACK,
+) -> list[Divergence]:
+    """
+    واگرایی نزولی معمولی:
+    قیمت Higher High می‌زند اما RSI Lower High می‌زند
+    """
+    divergences = []
+    if len(peaks) < 2:
+        return divergences
+
+    recent = peaks[-max_lookback:]
+
+    for i in range(1, len(recent)):
+        idx_a = recent[i - 1]
+        idx_b = recent[i]
+
+        price_a, price_b = price[idx_a], price[idx_b]
+        rsi_a, rsi_b = rsi[idx_a], rsi[idx_b]
+
+        # قیمت: Higher High  و  RSI: Lower High
+        if price_b > price_a and rsi_b < rsi_a:
+            divergences.append(Divergence(
+                type=DivergenceType.REGULAR_BEARISH,
+                point_a=PivotPoint(idx_a, price_a, rsi_a),
+                point_b=PivotPoint(idx_b, price_b, rsi_b),
+            ))
+
+    return divergences
+
+
+def detect_hidden_bullish(
+    price: np.ndarray, rsi: np.ndarray, troughs: np.ndarray,
+    max_lookback: int = MAX_PIVOT_LOOKBACK,
+) -> list[Divergence]:
+    """
+    واگرایی صعودی مخفی:
+    قیمت Higher Low می‌زند اما RSI Lower Low می‌زند
+    """
+    divergences = []
+    if len(troughs) < 2:
+        return divergences
+
+    recent = troughs[-max_lookback:]
+
+    for i in range(1, len(recent)):
+        idx_a = recent[i - 1]
+        idx_b = recent[i]
+
+        price_a, price_b = price[idx_a], price[idx_b]
+        rsi_a, rsi_b = rsi[idx_a], rsi[idx_b]
+
+        # قیمت: Higher Low  و  RSI: Lower Low
+        if price_b > price_a and rsi_b < rsi_a:
+            divergences.append(Divergence(
+                type=DivergenceType.HIDDEN_BULLISH,
+                point_a=PivotPoint(idx_a, price_a, rsi_a),
+                point_b=PivotPoint(idx_b, price_b, rsi_b),
+            ))
+
+    return divergences
+
+
+def detect_hidden_bearish(
+    price: np.ndarray, rsi: np.ndarray, peaks: np.ndarray,
+    max_lookback: int = MAX_PIVOT_LOOKBACK,
+) -> list[Divergence]:
+    """
+    واگرایی نزولی مخفی:
+    قیمت Lower High می‌زند اما RSI Higher High می‌زند
+    """
+    divergences = []
+    if len(peaks) < 2:
+        return divergences
+
+    recent = peaks[-max_lookback:]
+
+    for i in range(1, len(recent)):
+        idx_a = recent[i - 1]
+        idx_b = recent[i]
+
+        price_a, price_b = price[idx_a], price[idx_b]
+        rsi_a, rsi_b = rsi[idx_a], rsi[idx_b]
+
+        # قیمت: Lower High  و  RSI: Higher High
+        if price_b < price_a and rsi_b > rsi_a:
+            divergences.append(Divergence(
+                type=DivergenceType.HIDDEN_BEARISH,
+                point_a=PivotPoint(idx_a, price_a, rsi_a),
+                point_b=PivotPoint(idx_b, price_b, rsi_b),
+            ))
+
+    return divergences
+
+
+# ═════════════════════════════════════════════════════════════
+#  Main Scanner
+# ═════════════════════════════════════════════════════════════
+
+def scan_all_divergences(
+    df: pd.DataFrame,
+    symbol: str = "",
+    timeframe: str = "",
+    pivot_order: int = PIVOT_ORDER,
+) -> list[Divergence]:
+    """
+    بررسی تمام انواع واگرایی در یک DataFrame
+
+    Args:
+        df: DataFrame شامل ستون‌های 'close' و 'rsi'
+        symbol: نماد (برای اطلاعات سیگنال)
+        timeframe: تایم‌فریم (برای اطلاعات سیگنال)
+        pivot_order: حساسیت پیوت
+
+    Returns:
+        لیست واگرایی‌های یافت شده
+    """
+    if "close" not in df.columns or "rsi" not in df.columns:
+        logger.error("DataFrame باید ستون‌های 'close' و 'rsi' داشته باشد.")
+        return []
+
+    # حذف NaN ها
+    valid = df.dropna(subset=["close", "rsi"]).copy()
+    if len(valid) < pivot_order * 2 + 1:
+        logger.warning(f"داده کافی نیست ({len(valid)} کندل). حداقل {pivot_order * 2 + 1} لازم است.")
+        return []
+
+    price = valid["close"].values
+    rsi = valid["rsi"].values
+
+    # پیدا کردن پیوت‌ها
+    peaks = find_peaks(price, order=pivot_order)
+    troughs = find_troughs(price, order=pivot_order)
+
+    logger.debug(f"{symbol} {timeframe}: {len(peaks)} قله، {len(troughs)} دره یافت شد.")
+
+    # بررسی همه انواع واگرایی
+    all_divergences: list[Divergence] = []
+
+    all_divergences.extend(detect_regular_bullish(price, rsi, troughs))
+    all_divergences.extend(detect_regular_bearish(price, rsi, peaks))
+    all_divergences.extend(detect_hidden_bullish(price, rsi, troughs))
+    all_divergences.extend(detect_hidden_bearish(price, rsi, peaks))
+
+    # تنظیم اطلاعات نماد و تایم‌فریم
+    for div in all_divergences:
+        div.symbol = symbol
+        div.timeframe = timeframe
+
+    if all_divergences:
+        logger.info(
+            f"🔔 {len(all_divergences)} واگرایی برای {symbol} ({timeframe}) یافت شد: "
+            + ", ".join(d.type.value for d in all_divergences)
+        )
+    else:
+        logger.debug(f"بدون واگرایی برای {symbol} ({timeframe})")
+
+    return all_divergences

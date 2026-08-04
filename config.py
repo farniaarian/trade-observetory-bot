@@ -1,0 +1,94 @@
+"""
+تنظیمات اصلی بات واگرایی RSI فارکس
+"""
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
+# ───────────────────────── Telegram ─────────────────────────
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
+TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
+
+# ───────────────────────── MetaTrader 5 ─────────────────────
+MT5_LOGIN = os.getenv("MT5_LOGIN", "")
+MT5_PASSWORD = os.getenv("MT5_PASSWORD", "")
+MT5_SERVER = os.getenv("MT5_SERVER", "")
+
+# ───────────────────────── Data Source ──────────────────────
+DATA_SOURCE = os.getenv("DATA_SOURCE", "yfinance")  # "mt5" or "yfinance"
+
+# ───────────────────────── Forex Symbols ────────────────────
+# نمادهای قابل انتخاب فارکس
+AVAILABLE_SYMBOLS = [
+    "EURUSD", "GBPUSD", "USDJPY", "USDCHF",
+    "AUDUSD", "NZDUSD", "USDCAD", "EURGBP",
+    "EURJPY", "GBPJPY", "AUDJPY", "XAUUSD",
+]
+
+# نمادهای پیش‌فرض فعال
+DEFAULT_SYMBOLS = ["EURUSD", "GBPUSD", "USDJPY", "XAUUSD"]
+
+# ───────────────────────── Timeframes ───────────────────────
+# مپینگ تایم‌فریم‌ها
+AVAILABLE_TIMEFRAMES = {
+    "M5":  {"label": "۵ دقیقه",   "minutes": 5},
+    "M15": {"label": "۱۵ دقیقه",  "minutes": 15},
+    "M30": {"label": "۳۰ دقیقه",  "minutes": 30},
+    "H1":  {"label": "۱ ساعته",   "minutes": 60},
+    "H4":  {"label": "۴ ساعته",   "minutes": 240},
+    "D1":  {"label": "روزانه",    "minutes": 1440},
+}
+
+DEFAULT_TIMEFRAMES = ["M15", "H1", "H4"]
+
+# ───────────────────────── RSI Settings ─────────────────────
+RSI_PERIOD = 14                # دوره RSI
+RSI_OVERBOUGHT = 70            # سطح اشباع خرید
+RSI_OVERSOLD = 30              # سطح اشباع فروش
+
+# ───────────────────────── Analysis ─────────────────────────
+CANDLE_COUNT = 120             # تعداد کندل برای آنالیز
+PIVOT_ORDER = 5                # حساسیت پیدا کردن قله/دره (عدد بزرگتر = حساسیت کمتر)
+MAX_PIVOT_LOOKBACK = 3         # حداکثر تعداد پیوت‌های اخیر برای بررسی واگرایی
+
+# ───────────────────────── Scanner ──────────────────────────
+SCAN_INTERVAL_SECONDS = 60     # فاصله زمانی اسکن (ثانیه)
+SIGNAL_COOLDOWN_MINUTES = 60   # حداقل فاصله بین ارسال سیگنال تکراری (دقیقه)
+
+# ───────────────────────── yfinance Symbol Mapping ──────────
+# مپینگ نمادها از فرمت فارکس به فرمت yfinance
+YFINANCE_SYMBOL_MAP = {
+    "EURUSD": "EURUSD=X",
+    "GBPUSD": "GBPUSD=X",
+    "USDJPY": "USDJPY=X",
+    "USDCHF": "USDCHF=X",
+    "AUDUSD": "AUDUSD=X",
+    "NZDUSD": "NZDUSD=X",
+    "USDCAD": "USDCAD=X",
+    "EURGBP": "EURGBP=X",
+    "EURJPY": "EURJPY=X",
+    "GBPJPY": "GBPJPY=X",
+    "AUDJPY": "AUDJPY=X",
+    "XAUUSD": "GC=F",  # Gold futures as proxy
+}
+
+# مپینگ تایم‌فریم به interval در yfinance
+YFINANCE_INTERVAL_MAP = {
+    "M5":  "5m",
+    "M15": "15m",
+    "M30": "30m",
+    "H1":  "1h",
+    "H4":  "4h",   # Note: yfinance may not support 4h directly
+    "D1":  "1d",
+}
+
+# مپینگ تایم‌فریم به period در yfinance (چقدر تاریخچه)
+YFINANCE_PERIOD_MAP = {
+    "M5":  "5d",
+    "M15": "10d",
+    "M30": "30d",
+    "H1":  "30d",
+    "H4":  "60d",
+    "D1":  "180d",
+}

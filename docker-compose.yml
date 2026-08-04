@@ -1,0 +1,18 @@
+services:
+  forex-bot:
+    build: .
+    container_name: forex-divergence-bot
+    restart: always
+    env_file:
+      - .env
+    volumes:
+      - bot-logs:/app/logs
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  bot-logs:
+

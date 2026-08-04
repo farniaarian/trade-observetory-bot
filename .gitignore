@@ -1,0 +1,9 @@
+# Git ignore
+.env
+__pycache__/
+*.pyc
+*.pyo
+bot.log
+.DS_Store
+venv/
+.venv/
