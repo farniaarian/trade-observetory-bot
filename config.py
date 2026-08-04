@@ -86,8 +86,8 @@ YFINANCE_SYMBOL_MAP = {
     "EURJPY": "EURJPY=X",
     "GBPJPY": "GBPJPY=X",
     "AUDJPY": "AUDJPY=X",
-    "XAUUSD": "XAUUSD=X",  # Gold spot forex (more reliable for intraday)
-    "XAGUSD": "XAGUSD=X",  # Silver spot forex
+    "XAUUSD": "GC=F",      # Gold futures (XAUUSD=X doesn't exist on Yahoo)
+    "XAGUSD": "SI=F",      # Silver futures
     "COPPER": "HG=F",      # Copper futures
     "XCUUSD": "HG=F",      # Copper futures
     "USOUSD": "CL=F",   # Crude Oil futures
