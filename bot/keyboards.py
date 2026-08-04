@@ -2,7 +2,7 @@
 کیبوردهای تعاملی (Inline Keyboard) بات تلگرام
 """
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
-from config import AVAILABLE_SYMBOLS, AVAILABLE_TIMEFRAMES
+from config import AVAILABLE_SYMBOLS, AVAILABLE_TIMEFRAMES, AVAILABLE_DIVERGENCE_TYPES
 
 
 # ═════════════════════════════════════════════════════════════
@@ -13,12 +13,14 @@ from config import AVAILABLE_SYMBOLS, AVAILABLE_TIMEFRAMES
 CB_MENU = "menu"
 CB_SYMBOL_TOGGLE = "sym"
 CB_TIMEFRAME_TOGGLE = "tf"
+CB_DIV_TYPE_TOGGLE = "divtype"
 CB_SETTINGS = "settings"
 CB_SCAN_NOW = "scan_now"
 CB_START_AUTO = "start_auto"
 CB_STOP_AUTO = "stop_auto"
 CB_SYMBOLS_PAGE = "sym_page"
 CB_TIMEFRAMES_PAGE = "tf_page"
+CB_DIV_TYPES_PAGE = "divtype_page"
 CB_ADD_SYMBOL = "add_sym"
 CB_REMOVE_SYMBOL = "rm_sym"
 CB_CUSTOM_SYMBOLS = "custom_syms"
@@ -58,6 +60,7 @@ def settings_keyboard(auto_scan_active: bool = False) -> InlineKeyboardMarkup:
     buttons = [
         [InlineKeyboardButton("📈 انتخاب نمادها", callback_data=CB_SYMBOLS_PAGE)],
         [InlineKeyboardButton("⏰ انتخاب تایم‌فریم‌ها", callback_data=CB_TIMEFRAMES_PAGE)],
+        [InlineKeyboardButton("🔮 نوع واگرایی", callback_data=CB_DIV_TYPES_PAGE)],
         [InlineKeyboardButton("➕ افزودن نماد دلخواه", callback_data=CB_ADD_SYMBOL)],
         [InlineKeyboardButton("➖ حذف نماد دلخواه", callback_data=CB_CUSTOM_SYMBOLS)],
         [scan_btn],
@@ -140,6 +143,27 @@ def timeframes_keyboard(selected: set[str]) -> InlineKeyboardMarkup:
             InlineKeyboardButton(
                 f"{check} {tf_key} — {tf_info['label']}",
                 callback_data=f"{CB_TIMEFRAME_TOGGLE}:{tf_key}",
+            )
+        ])
+
+    buttons.append([InlineKeyboardButton("🔙 بازگشت به تنظیمات", callback_data=CB_SETTINGS)])
+    return InlineKeyboardMarkup(buttons)
+
+
+# ═════════════════════════════════════════════════════════════
+#  Divergence Type Selection
+# ═════════════════════════════════════════════════════════════
+
+def divergence_types_keyboard(selected: set[str]) -> InlineKeyboardMarkup:
+    """لیست انواع واگرایی با چک‌باکس"""
+    buttons = []
+
+    for dt_key, dt_info in AVAILABLE_DIVERGENCE_TYPES.items():
+        check = "✅" if dt_key in selected else "◻️"
+        buttons.append([
+            InlineKeyboardButton(
+                f"{check} {dt_info['emoji']} {dt_info['label']}",
+                callback_data=f"{CB_DIV_TYPE_TOGGLE}:{dt_key}",
             )
         ])
 

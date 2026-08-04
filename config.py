@@ -21,13 +21,15 @@ DATA_SOURCE = os.getenv("DATA_SOURCE", "yfinance")  # "mt5" or "yfinance"
 # ───────────────────────── Forex Symbols ────────────────────
 # نمادهای قابل انتخاب فارکس
 AVAILABLE_SYMBOLS = [
-    "EURUSD", "GBPUSD", "USDJPY", "USDCHF",
-    "AUDUSD", "NZDUSD", "USDCAD", "EURGBP",
-    "EURJPY", "GBPJPY", "AUDJPY", "XAUUSD",
+    "NZDJPY", "EURUSD", "GBPCHF", "AUDCAD",
+    "EURGBP", "XAUUSD", "COPPER",
+    "GBPUSD", "USDJPY", "USDCHF",
+    "AUDUSD", "NZDUSD", "USDCAD",
+    "EURJPY", "GBPJPY", "AUDJPY",
 ]
 
 # نمادهای پیش‌فرض فعال
-DEFAULT_SYMBOLS = ["EURUSD", "GBPUSD", "USDJPY", "XAUUSD"]
+DEFAULT_SYMBOLS = ["NZDJPY", "EURUSD", "GBPCHF", "AUDCAD", "EURGBP", "XAUUSD", "COPPER"]
 
 # ───────────────────────── Timeframes ───────────────────────
 # مپینگ تایم‌فریم‌ها
@@ -40,7 +42,18 @@ AVAILABLE_TIMEFRAMES = {
     "D1":  {"label": "روزانه",    "minutes": 1440},
 }
 
-DEFAULT_TIMEFRAMES = ["M15", "H1", "H4"]
+DEFAULT_TIMEFRAMES = ["M15"]
+
+# ───────────────────────── Divergence Type Filter ───────────
+# انواع واگرایی قابل انتخاب
+# regular = معمولی (Regular)  |  hidden = مخفی (Hidden)
+AVAILABLE_DIVERGENCE_TYPES = {
+    "regular": {"label": "واگرایی معمولی (Regular)", "emoji": "📊"},
+    "hidden":  {"label": "واگرایی مخفی (Hidden)",  "emoji": "🔮"},
+}
+
+# پیش‌فرض: فقط واگرایی‌های مخفی
+DEFAULT_DIVERGENCE_TYPES = ["hidden"]
 
 # ───────────────────────── RSI Settings ─────────────────────
 RSI_PERIOD = 14                # دوره RSI
@@ -59,14 +72,17 @@ SIGNAL_COOLDOWN_MINUTES = 60   # حداقل فاصله بین ارسال سیگ�
 # ───────────────────────── yfinance Symbol Mapping ──────────
 # مپینگ نمادها از فرمت فارکس به فرمت yfinance
 YFINANCE_SYMBOL_MAP = {
+    "NZDJPY": "NZDJPY=X",
     "EURUSD": "EURUSD=X",
+    "GBPCHF": "GBPCHF=X",
+    "AUDCAD": "AUDCAD=X",
+    "EURGBP": "EURGBP=X",
     "GBPUSD": "GBPUSD=X",
     "USDJPY": "USDJPY=X",
     "USDCHF": "USDCHF=X",
     "AUDUSD": "AUDUSD=X",
     "NZDUSD": "NZDUSD=X",
     "USDCAD": "USDCAD=X",
-    "EURGBP": "EURGBP=X",
     "EURJPY": "EURJPY=X",
     "GBPJPY": "GBPJPY=X",
     "AUDJPY": "AUDJPY=X",

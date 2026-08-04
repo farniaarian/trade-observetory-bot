@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from config import (
     RSI_PERIOD, CANDLE_COUNT, SCAN_INTERVAL_SECONDS,
     SIGNAL_COOLDOWN_MINUTES, AVAILABLE_TIMEFRAMES,
-    TELEGRAM_CHAT_ID,
+    TELEGRAM_CHAT_ID, DEFAULT_DIVERGENCE_TYPES,
 )
 from data.mt5_fetcher import fetch_ohlc
 from analysis.rsi import calculate_rsi
@@ -26,6 +26,8 @@ class DivergenceScanner:
     - اسکن فوری (scan_once)
     - اسکن خودکار با فاصله زمانی (start/stop)
     - جلوگیری از سیگنال تکراری (cooldown)
+    - فیلتر نوع واگرایی (regular/hidden)
+    - فیلتر سیگنال‌های قدیمی (فقط سیگنال‌های امروز)
     """
 
     def __init__(self):
@@ -47,13 +49,22 @@ class DivergenceScanner:
         self,
         symbols: list[str],
         timeframes: list[str],
+        divergence_types: set[str] | None = None,
     ) -> list[str]:
         """
         یک‌بار اسکن تمام نمادها و تایم‌فریم‌ها
 
+        Args:
+            symbols: لیست نمادها
+            timeframes: لیست تایم‌فریم‌ها
+            divergence_types: مجموعه انواع واگرایی فعال ("regular", "hidden")
+
         Returns:
             لیست پیام‌های فرمت شده واگرایی‌های یافت شده
         """
+        if divergence_types is None:
+            divergence_types = set(DEFAULT_DIVERGENCE_TYPES)
+
         messages = []
 
         for symbol in symbols:
@@ -62,6 +73,18 @@ class DivergenceScanner:
                     divergences = await self._analyze(symbol, tf)
 
                     for div in divergences:
+                        # ─── فیلتر نوع واگرایی ───
+                        if not self._matches_type_filter(div, divergence_types):
+                            continue
+
+                        # ─── فیلتر سیگنال‌های قدیمی (فقط امروز) ───
+                        if self._is_stale_signal(div, tf):
+                            logger.debug(
+                                f"سیگنال قدیمی فیلتر شد: {div.symbol} {div.timeframe} "
+                                f"{div.type.value} (کندل {div.point_b.index})"
+                            )
+                            continue
+
                         # بررسی تکراری نبودن
                         if self._is_duplicate(div):
                             logger.debug(f"سیگنال تکراری: {div.symbol} {div.timeframe} {div.type.value}")
@@ -75,6 +98,43 @@ class DivergenceScanner:
                     logger.error(f"خطا در اسکن {symbol} ({tf}): {e}", exc_info=True)
 
         return messages
+
+    def _matches_type_filter(self, div: Divergence, allowed_types: set[str]) -> bool:
+        """بررسی اینکه آیا واگرایی با فیلتر نوع مطابقت دارد"""
+        div_name = div.type.name.lower()  # e.g. "regular_bullish", "hidden_bearish"
+        if "regular" in div_name and "regular" in allowed_types:
+            return True
+        if "hidden" in div_name and "hidden" in allowed_types:
+            return True
+        return False
+
+    def _is_stale_signal(self, div: Divergence, timeframe: str) -> bool:
+        """
+        بررسی اینکه آیا سیگنال قدیمی (از دیروز) است
+
+        فیلتر بر اساس تایم‌فریم:
+        - M5, M15, M30: نقطه B باید در ۲۰ کندل اخیر باشد
+        - H1: نقطه B باید در ۱۲ کندل اخیر باشد
+        - H4: نقطه B باید در ۶ کندل اخیر باشد
+        - D1: نقطه B باید در ۳ کندل اخیر باشد
+        """
+        # تعداد کندل‌های اخیر که سیگنال معتبر حساب می‌شه
+        freshness_map = {
+            "M5":  20,
+            "M15": 16,
+            "M30": 12,
+            "H1":  8,
+            "H4":  6,
+            "D1":  3,
+        }
+        max_age = freshness_map.get(timeframe, 16)
+
+        # اگر ایندکس point_b از آخرین max_age کندل عقب‌تر باشه، قدیمیه
+        total_candles = CANDLE_COUNT
+        if div.point_b.index < (total_candles - max_age):
+            return True
+
+        return False
 
     async def _analyze(self, symbol: str, timeframe: str) -> list[Divergence]:
         """آنالیز یک نماد در یک تایم‌فریم"""
@@ -124,6 +184,7 @@ class DivergenceScanner:
                 user_data = context.user_data if hasattr(context, 'user_data') else {}
                 symbols = list(user_data.get("symbols", []))
                 timeframes = list(user_data.get("timeframes", []))
+                div_types = user_data.get("divergence_types", set(DEFAULT_DIVERGENCE_TYPES))
                 chat_id = user_data.get("chat_id") or TELEGRAM_CHAT_ID
 
                 if not chat_id or str(chat_id).startswith("YOUR_"):
@@ -138,7 +199,7 @@ class DivergenceScanner:
 
                 logger.info(f"🔍 اسکن خودکار: {len(symbols)} نماد × {len(timeframes)} تایم‌فریم")
 
-                messages = await self.scan_once(symbols, timeframes)
+                messages = await self.scan_once(symbols, timeframes, divergence_types=div_types)
 
                 # ارسال سیگنال‌ها
                 for msg in messages:
