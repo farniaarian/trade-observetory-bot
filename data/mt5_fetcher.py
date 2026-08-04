@@ -36,38 +36,58 @@ def _fetch_yfinance(symbol: str, timeframe: str, count: int) -> pd.DataFrame | N
         logger.warning(f"تایم‌فریم {timeframe} پشتیبانی نمی‌شود.")
         return None
 
-    try:
-        ticker = yf.Ticker(yf_symbol)
-        df = ticker.history(period=period, interval=interval)
+    # لیست تیکرهای جایگزین برای کامودیتی‌ها (اگر تیکر اصلی جواب نداد)
+    _FALLBACK_TICKERS = {
+        "XAUUSD": ["XAUUSD=X", "GC=F", "GLD"],
+        "XAGUSD": ["XAGUSD=X", "SI=F", "SLV"],
+        "COPPER": ["HG=F", "CPER", "COPX"],
+    }
 
-        if df.empty:
-            logger.warning(f"داده‌ای برای {symbol} ({timeframe}) دریافت نشد.")
-            return None
+    tickers_to_try = [yf_symbol]
+    if symbol in _FALLBACK_TICKERS:
+        for fb in _FALLBACK_TICKERS[symbol]:
+            if fb != yf_symbol and fb not in tickers_to_try:
+                tickers_to_try.append(fb)
 
-        # یکسان‌سازی نام ستون‌ها
-        df = df.rename(columns={
-            "Open": "open",
-            "High": "high",
-            "Low": "low",
-            "Close": "close",
-            "Volume": "volume",
-        })
+    for ticker_sym in tickers_to_try:
+        try:
+            ticker = yf.Ticker(ticker_sym)
+            df = ticker.history(period=period, interval=interval)
 
-        # فقط ستون‌های لازم
-        df = df[["open", "high", "low", "close", "volume"]].copy()
-        df.index.name = "time"
-        df = df.reset_index()
+            if df is None or df.empty:
+                logger.debug(f"تیکر {ticker_sym} برای {symbol} ({timeframe}) داده نداشت، تلاش بعدی...")
+                continue
 
-        # فقط آخرین count کندل
-        if len(df) > count:
-            df = df.tail(count).reset_index(drop=True)
+            # یکسان‌سازی نام ستون‌ها
+            df = df.rename(columns={
+                "Open": "open",
+                "High": "high",
+                "Low": "low",
+                "Close": "close",
+                "Volume": "volume",
+            })
 
-        logger.info(f"✅ {len(df)} کندل {timeframe} برای {symbol} از yfinance دریافت شد.")
-        return df
+            # فقط ستون‌های لازم
+            df = df[["open", "high", "low", "close", "volume"]].copy()
+            df.index.name = "time"
+            df = df.reset_index()
 
-    except Exception as e:
-        logger.error(f"خطا در دریافت داده yfinance برای {symbol}: {e}")
-        return None
+            # فقط آخرین count کندل
+            if len(df) > count:
+                df = df.tail(count).reset_index(drop=True)
+
+            if ticker_sym != yf_symbol:
+                logger.info(f"⚠️ تیکر اصلی {yf_symbol} جواب نداد، از {ticker_sym} استفاده شد.")
+
+            logger.info(f"✅ {len(df)} کندل {timeframe} برای {symbol} از yfinance دریافت شد.")
+            return df
+
+        except Exception as e:
+            logger.warning(f"خطا در تیکر {ticker_sym} برای {symbol}: {e}")
+            continue
+
+    logger.error(f"❌ هیچ تیکری برای {symbol} ({timeframe}) داده نداشت.")
+    return None
 
 
 # ═════════════════════════════════════════════════════════════

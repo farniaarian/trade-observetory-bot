@@ -42,7 +42,7 @@ AVAILABLE_TIMEFRAMES = {
     "D1":  {"label": "روزانه",    "minutes": 1440},
 }
 
-DEFAULT_TIMEFRAMES = ["M15"]
+DEFAULT_TIMEFRAMES = ["M15", "H1"]
 
 # ───────────────────────── Divergence Type Filter ───────────
 # انواع واگرایی قابل انتخاب
@@ -86,10 +86,10 @@ YFINANCE_SYMBOL_MAP = {
     "EURJPY": "EURJPY=X",
     "GBPJPY": "GBPJPY=X",
     "AUDJPY": "AUDJPY=X",
-    "XAUUSD": "GC=F",   # Gold futures
-    "XAGUSD": "SI=F",   # Silver futures
-    "COPPER": "HG=F",   # Copper futures (HG=F on Yahoo)
-    "XCUUSD": "HG=F",   # Copper futures
+    "XAUUSD": "XAUUSD=X",  # Gold spot forex (more reliable for intraday)
+    "XAGUSD": "XAGUSD=X",  # Silver spot forex
+    "COPPER": "HG=F",      # Copper futures
+    "XCUUSD": "HG=F",      # Copper futures
     "USOUSD": "CL=F",   # Crude Oil futures
     "WTI":    "CL=F",   # Crude Oil futures
     "BRENT":  "BZ=F",   # Brent Crude futures
