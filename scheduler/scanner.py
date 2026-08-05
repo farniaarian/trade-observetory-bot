@@ -10,6 +10,7 @@ from config import (
     RSI_PERIOD, CANDLE_COUNT, SCAN_INTERVAL_SECONDS,
     SIGNAL_COOLDOWN_MINUTES, AVAILABLE_TIMEFRAMES,
     TELEGRAM_CHAT_ID, DEFAULT_DIVERGENCE_TYPES,
+    MIN_DIVERGENCE_CONFIDENCE,
 )
 from data.mt5_fetcher import fetch_ohlc
 from analysis.rsi import calculate_rsi
@@ -82,6 +83,14 @@ class DivergenceScanner:
                             logger.debug(
                                 f"سیگنال قدیمی فیلتر شد: {div.symbol} {div.timeframe} "
                                 f"{div.type.value} (کندل {div.point_b.index})"
+                            )
+                            continue
+
+                        # ─── فیلتر اعتبار (حداقل درصد) ───
+                        if div.confidence < MIN_DIVERGENCE_CONFIDENCE:
+                            logger.debug(
+                                f"اعتبار پایین: {div.symbol} {div.timeframe} "
+                                f"{div.type.value} ({div.confidence}% < {MIN_DIVERGENCE_CONFIDENCE}%)"
                             )
                             continue
 
@@ -261,7 +270,8 @@ class DivergenceScanner:
             f"{'━' * 28}\n\n"
             f"📊 *نماد:* `{div.symbol}`\n"
             f"⏰ *تایم‌فریم:* {tf_label} ({div.timeframe})\n"
-            f"{div.emoji} *نوع:* {div.type.value}\n\n"
+            f"{div.emoji} *نوع:* {div.type.value}\n"
+            f"🎯 *اعتبار:* {div.confidence}% {div.confidence_label}\n\n"
             f"💰 *قیمت:*\n"
             f"  • نقطه ۱: `{div.point_a.price:.5f}` (کندل {div.point_a.index})\n"
             f"  • نقطه ۲: `{div.point_b.price:.5f}` (کندل {div.point_b.index}) {price_dir}\n\n"

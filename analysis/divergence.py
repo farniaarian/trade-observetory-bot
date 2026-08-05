@@ -28,7 +28,7 @@ import numpy as np
 import pandas as pd
 from scipy.signal import argrelextrema
 
-from config import PIVOT_ORDER, MAX_PIVOT_LOOKBACK
+from config import PIVOT_ORDER, MAX_PIVOT_LOOKBACK, RSI_OVERBOUGHT, RSI_OVERSOLD, CANDLE_COUNT
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +60,7 @@ class Divergence:
     point_b: PivotPoint    # نقطه فعلی (جدیدتر)
     symbol: str = ""
     timeframe: str = ""
+    total_candles: int = CANDLE_COUNT  # تعداد کل کندل‌ها (برای محاسبه تازگی)
 
     @property
     def emoji(self) -> str:
@@ -72,6 +73,79 @@ class Divergence:
         if self.type in (DivergenceType.REGULAR_BULLISH, DivergenceType.HIDDEN_BULLISH):
             return "صعودی"
         return "نزولی"
+
+    @property
+    def confidence(self) -> float:
+        """
+        امتیاز اعتبار واگرایی (0-100%)
+
+        بر اساس ۴ فاکتور:
+        1. نزدیکی RSI به سطوح اشباع (30%)
+        2. بزرگی اختلاف RSI بین دو نقطه (25%)
+        3. بزرگی اختلاف قیمت بین دو نقطه (20%)
+        4. تازگی نقطه B (25%)
+        """
+        score = 0.0
+
+        rsi_a = self.point_a.rsi
+        rsi_b = self.point_b.rsi
+
+        # ── ۱. نزدیکی RSI به اشباع (0-30 امتیاز) ──
+        # برای صعودی: RSI نزدیک‌تر به oversold (30) = قوی‌تر
+        # برای نزولی: RSI نزدیک‌تر به overbought (70) = قوی‌تر
+        if self.type in (DivergenceType.REGULAR_BULLISH, DivergenceType.HIDDEN_BULLISH):
+            # RSI هرچه پایین‌تر = قوی‌تر
+            rsi_extremity = max(0, RSI_OVERSOLD + 15 - min(rsi_a, rsi_b)) / (RSI_OVERSOLD + 15)
+        else:
+            # RSI هرچه بالاتر = قوی‌تر
+            rsi_extremity = max(0, max(rsi_a, rsi_b) - (RSI_OVERBOUGHT - 15)) / (100 - RSI_OVERBOUGHT + 15)
+        score += min(rsi_extremity, 1.0) * 30
+
+        # ── ۲. بزرگی اختلاف RSI (0-25 امتیاز) ──
+        rsi_diff = abs(rsi_b - rsi_a)
+        # اختلاف RSI بین ۳ تا ۲۰ رو به ۰-۱ مپ می‌کنیم
+        rsi_magnitude = min(max(rsi_diff - 3, 0) / 17, 1.0)
+        score += rsi_magnitude * 25
+
+        # ── ۳. بزرگی اختلاف قیمت نسبی (0-20 امتیاز) ──
+        price_a = self.point_a.price
+        price_b = self.point_b.price
+        if price_a > 0:
+            price_diff_pct = abs(price_b - price_a) / price_a * 100
+            # اختلاف قیمت ۰.۰۵٪ تا ۱٪ رو به ۰-۱ مپ می‌کنیم
+            price_magnitude = min(max(price_diff_pct - 0.05, 0) / 0.95, 1.0)
+        else:
+            price_magnitude = 0
+        score += price_magnitude * 20
+
+        # ── ۴. تازگی نقطه B (0-25 امتیاز) ──
+        # هرچه نقطه B به آخرین کندل نزدیک‌تر = تازه‌تر = بهتر
+        candles_from_end = self.total_candles - self.point_b.index
+        # اگر ۱ تا ۱۰ کندل از آخر فاصله داره = خیلی تازه
+        if candles_from_end <= 10:
+            recency = 1.0
+        elif candles_from_end <= 30:
+            recency = 1.0 - (candles_from_end - 10) / 20 * 0.5  # ۰.۵ تا ۱
+        else:
+            recency = max(0, 0.5 - (candles_from_end - 30) / 40)  # ۰ تا ۰.۵
+        score += recency * 25
+
+        return round(min(score, 100), 1)
+
+    @property
+    def confidence_label(self) -> str:
+        """برچسب اعتبار"""
+        c = self.confidence
+        if c >= 80:
+            return "🔥 بسیار قوی"
+        elif c >= 65:
+            return "💪 قوی"
+        elif c >= 50:
+            return "✅ متوسط"
+        elif c >= 35:
+            return "⚠️ ضعیف"
+        else:
+            return "❌ بسیار ضعیف"
 
 
 # ═════════════════════════════════════════════════════════════
@@ -272,15 +346,17 @@ def scan_all_divergences(
     all_divergences.extend(detect_hidden_bullish(price, rsi, troughs))
     all_divergences.extend(detect_hidden_bearish(price, rsi, peaks))
 
-    # تنظیم اطلاعات نماد و تایم‌فریم
+    # تنظیم اطلاعات نماد و تایم‌فریم و تعداد کندل
+    total = len(valid)
     for div in all_divergences:
         div.symbol = symbol
         div.timeframe = timeframe
+        div.total_candles = total
 
     if all_divergences:
         logger.info(
             f"🔔 {len(all_divergences)} واگرایی برای {symbol} ({timeframe}) یافت شد: "
-            + ", ".join(d.type.value for d in all_divergences)
+            + ", ".join(f"{d.type.value} ({d.confidence}%)" for d in all_divergences)
         )
     else:
         logger.debug(f"بدون واگرایی برای {symbol} ({timeframe})")

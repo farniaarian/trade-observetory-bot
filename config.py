@@ -52,8 +52,8 @@ AVAILABLE_DIVERGENCE_TYPES = {
     "hidden":  {"label": "واگرایی مخفی (Hidden)",  "emoji": "🔮"},
 }
 
-# پیش‌فرض: فقط واگرایی‌های مخفی
-DEFAULT_DIVERGENCE_TYPES = ["hidden"]
+# پیش‌فرض: فقط واگرایی‌های معمولی
+DEFAULT_DIVERGENCE_TYPES = ["regular"]
 
 # ───────────────────────── RSI Settings ─────────────────────
 RSI_PERIOD = 14                # دوره RSI
@@ -68,6 +68,7 @@ MAX_PIVOT_LOOKBACK = 3         # حداکثر تعداد پیوت‌های اخ�
 # ───────────────────────── Scanner ──────────────────────────
 SCAN_INTERVAL_SECONDS = 60     # فاصله زمانی اسکن (ثانیه)
 SIGNAL_COOLDOWN_MINUTES = 60   # حداقل فاصله بین ارسال سیگنال تکراری (دقیقه)
+MIN_DIVERGENCE_CONFIDENCE = 50 # حداقل درصد اعتبار واگرایی برای نمایش (0-100)
 
 # ───────────────────────── yfinance Symbol Mapping ──────────
 # مپینگ نمادها از فرمت فارکس به فرمت yfinance
