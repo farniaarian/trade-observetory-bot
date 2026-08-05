@@ -19,6 +19,7 @@
 - [📖 راهنمای کامل راه‌اندازی](docs/SETUP_GUIDE.md)
 - [🔬 مکانیزم تشخیص واگرایی](docs/DIVERGENCE_MECHANISM.md)
 - [📋 طرح پیاده‌سازی](docs/IMPLEMENTATION_PLAN.md)
+- [🌐 English Documentation (English README)](README_EN.md)
 
 ## 📋 پیش‌نیازها
 
