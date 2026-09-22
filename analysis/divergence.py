@@ -90,15 +90,19 @@ class Divergence:
         rsi_a = self.point_a.rsi
         rsi_b = self.point_b.rsi
 
-        # ── ۱. نزدیکی RSI به اشباع (0-30 امتیاز) ──
-        # برای صعودی: RSI نزدیک‌تر به oversold (30) = قوی‌تر
-        # برای نزولی: RSI نزدیک‌تر به overbought (70) = قوی‌تر
-        if self.type in (DivergenceType.REGULAR_BULLISH, DivergenceType.HIDDEN_BULLISH):
-            # RSI هرچه پایین‌تر = قوی‌تر
+        # ── ۱. نزدیکی RSI به اشباع / سطح مطلوب (0-30 امتیاز) ──
+        if self.type == DivergenceType.REGULAR_BULLISH:
+            # واگرایی صعودی معمولی: RSI هرچه پایین‌تر (نزدیک‌تر به اشباع فروش 30) = قوی‌تر
             rsi_extremity = max(0, RSI_OVERSOLD + 15 - min(rsi_a, rsi_b)) / (RSI_OVERSOLD + 15)
-        else:
-            # RSI هرچه بالاتر = قوی‌تر
+        elif self.type == DivergenceType.REGULAR_BEARISH:
+            # واگرایی نزولی معمولی: RSI هرچه بالاتر (نزدیک‌تر به اشباع خرید 70) = قوی‌تر
             rsi_extremity = max(0, max(rsi_a, rsi_b) - (RSI_OVERBOUGHT - 15)) / (100 - RSI_OVERBOUGHT + 15)
+        elif self.type == DivergenceType.HIDDEN_BULLISH:
+            # واگرایی صعودی مخفی: در روند صعودی RSI معمولاً بین 35 تا 55 قرار دارد
+            rsi_extremity = max(0, 1.0 - abs(min(rsi_a, rsi_b) - 45) / 25)
+        else:  # HIDDEN_BEARISH
+            # واگرایی نزولی مخفی: در روند نزولی RSI معمولاً بین 45 تا 65 قرار دارد
+            rsi_extremity = max(0, 1.0 - abs(max(rsi_a, rsi_b) - 55) / 25)
         score += min(rsi_extremity, 1.0) * 30
 
         # ── ۲. بزرگی اختلاف RSI (0-25 امتیاز) ──
@@ -169,7 +173,7 @@ def find_troughs(series: np.ndarray, order: int = PIVOT_ORDER) -> np.ndarray:
 # ═════════════════════════════════════════════════════════════
 
 def detect_regular_bullish(
-    price: np.ndarray, rsi: np.ndarray, troughs: np.ndarray,
+    price_low: np.ndarray, rsi: np.ndarray, troughs: np.ndarray,
     max_lookback: int = MAX_PIVOT_LOOKBACK,
 ) -> list[Divergence]:
     """
@@ -180,29 +184,38 @@ def detect_regular_bullish(
     if len(troughs) < 2:
         return divergences
 
-    # فقط آخرین چند دره
     recent = troughs[-max_lookback:]
 
-    for i in range(1, len(recent)):
-        idx_a = recent[i - 1]  # نقطه قبلی
-        idx_b = recent[i]      # نقطه فعلی
+    for i in range(len(recent)):
+        for j in range(i + 1, len(recent)):
+            idx_a = recent[i]  # نقطه قبلی
+            idx_b = recent[j]  # نقطه فعلی
 
-        price_a, price_b = price[idx_a], price[idx_b]
-        rsi_a, rsi_b = rsi[idx_a], rsi[idx_b]
+            price_a, price_b = price_low[idx_a], price_low[idx_b]
+            rsi_a, rsi_b = rsi[idx_a], rsi[idx_b]
 
-        # قیمت: Lower Low  و  RSI: Higher Low
-        if price_b < price_a and rsi_b > rsi_a:
-            divergences.append(Divergence(
-                type=DivergenceType.REGULAR_BULLISH,
-                point_a=PivotPoint(idx_a, price_a, rsi_a),
-                point_b=PivotPoint(idx_b, price_b, rsi_b),
-            ))
+            # قیمت: Lower Low  و  RSI: Higher Low
+            if price_b < price_a and rsi_b > rsi_a:
+                # ─── بررسی نفوذهای میانی ───
+                segment_price = price_low[idx_a:idx_b + 1]
+                if np.min(segment_price) < price_b * 0.999:  # نبايد کف نفوذی شدیدتری زده باشد
+                    continue
+
+                segment_rsi = rsi[idx_a:idx_b + 1]
+                if np.min(segment_rsi) < rsi_a - 4.0:  # RSI نبايد خیلی پایین‌تر از rsi_a رفته باشد
+                    continue
+
+                divergences.append(Divergence(
+                    type=DivergenceType.REGULAR_BULLISH,
+                    point_a=PivotPoint(idx_a, price_a, rsi_a),
+                    point_b=PivotPoint(idx_b, price_b, rsi_b),
+                ))
 
     return divergences
 
 
 def detect_regular_bearish(
-    price: np.ndarray, rsi: np.ndarray, peaks: np.ndarray,
+    price_high: np.ndarray, rsi: np.ndarray, peaks: np.ndarray,
     max_lookback: int = MAX_PIVOT_LOOKBACK,
 ) -> list[Divergence]:
     """
@@ -215,26 +228,36 @@ def detect_regular_bearish(
 
     recent = peaks[-max_lookback:]
 
-    for i in range(1, len(recent)):
-        idx_a = recent[i - 1]
-        idx_b = recent[i]
+    for i in range(len(recent)):
+        for j in range(i + 1, len(recent)):
+            idx_a = recent[i]
+            idx_b = recent[j]
 
-        price_a, price_b = price[idx_a], price[idx_b]
-        rsi_a, rsi_b = rsi[idx_a], rsi[idx_b]
+            price_a, price_b = price_high[idx_a], price_high[idx_b]
+            rsi_a, rsi_b = rsi[idx_a], rsi[idx_b]
 
-        # قیمت: Higher High  و  RSI: Lower High
-        if price_b > price_a and rsi_b < rsi_a:
-            divergences.append(Divergence(
-                type=DivergenceType.REGULAR_BEARISH,
-                point_a=PivotPoint(idx_a, price_a, rsi_a),
-                point_b=PivotPoint(idx_b, price_b, rsi_b),
-            ))
+            # قیمت: Higher High  و  RSI: Lower High
+            if price_b > price_a and rsi_b < rsi_a:
+                # ─── بررسی نفوذهای میانی ───
+                segment_price = price_high[idx_a:idx_b + 1]
+                if np.max(segment_price) > price_b * 1.001:
+                    continue
+
+                segment_rsi = rsi[idx_a:idx_b + 1]
+                if np.max(segment_rsi) > rsi_a + 4.0:
+                    continue
+
+                divergences.append(Divergence(
+                    type=DivergenceType.REGULAR_BEARISH,
+                    point_a=PivotPoint(idx_a, price_a, rsi_a),
+                    point_b=PivotPoint(idx_b, price_b, rsi_b),
+                ))
 
     return divergences
 
 
 def detect_hidden_bullish(
-    price: np.ndarray, rsi: np.ndarray, troughs: np.ndarray,
+    price_low: np.ndarray, rsi: np.ndarray, troughs: np.ndarray,
     max_lookback: int = MAX_PIVOT_LOOKBACK,
 ) -> list[Divergence]:
     """
@@ -247,26 +270,32 @@ def detect_hidden_bullish(
 
     recent = troughs[-max_lookback:]
 
-    for i in range(1, len(recent)):
-        idx_a = recent[i - 1]
-        idx_b = recent[i]
+    for i in range(len(recent)):
+        for j in range(i + 1, len(recent)):
+            idx_a = recent[i]
+            idx_b = recent[j]
 
-        price_a, price_b = price[idx_a], price[idx_b]
-        rsi_a, rsi_b = rsi[idx_a], rsi[idx_b]
+            price_a, price_b = price_low[idx_a], price_low[idx_b]
+            rsi_a, rsi_b = rsi[idx_a], rsi[idx_b]
 
-        # قیمت: Higher Low  و  RSI: Lower Low
-        if price_b > price_a and rsi_b < rsi_a:
-            divergences.append(Divergence(
-                type=DivergenceType.HIDDEN_BULLISH,
-                point_a=PivotPoint(idx_a, price_a, rsi_a),
-                point_b=PivotPoint(idx_b, price_b, rsi_b),
-            ))
+            # قیمت: Higher Low  و  RSI: Lower Low
+            if price_b > price_a and rsi_b < rsi_a:
+                # ─── بررسی نفوذهای میانی ───
+                segment_price = price_low[idx_a:idx_b + 1]
+                if np.min(segment_price) < price_a * 0.999:
+                    continue
+
+                divergences.append(Divergence(
+                    type=DivergenceType.HIDDEN_BULLISH,
+                    point_a=PivotPoint(idx_a, price_a, rsi_a),
+                    point_b=PivotPoint(idx_b, price_b, rsi_b),
+                ))
 
     return divergences
 
 
 def detect_hidden_bearish(
-    price: np.ndarray, rsi: np.ndarray, peaks: np.ndarray,
+    price_high: np.ndarray, rsi: np.ndarray, peaks: np.ndarray,
     max_lookback: int = MAX_PIVOT_LOOKBACK,
 ) -> list[Divergence]:
     """
@@ -279,20 +308,26 @@ def detect_hidden_bearish(
 
     recent = peaks[-max_lookback:]
 
-    for i in range(1, len(recent)):
-        idx_a = recent[i - 1]
-        idx_b = recent[i]
+    for i in range(len(recent)):
+        for j in range(i + 1, len(recent)):
+            idx_a = recent[i]
+            idx_b = recent[j]
 
-        price_a, price_b = price[idx_a], price[idx_b]
-        rsi_a, rsi_b = rsi[idx_a], rsi[idx_b]
+            price_a, price_b = price_high[idx_a], price_high[idx_b]
+            rsi_a, rsi_b = rsi[idx_a], rsi[idx_b]
 
-        # قیمت: Lower High  و  RSI: Higher High
-        if price_b < price_a and rsi_b > rsi_a:
-            divergences.append(Divergence(
-                type=DivergenceType.HIDDEN_BEARISH,
-                point_a=PivotPoint(idx_a, price_a, rsi_a),
-                point_b=PivotPoint(idx_b, price_b, rsi_b),
-            ))
+            # قیمت: Lower High  و  RSI: Higher High
+            if price_b < price_a and rsi_b > rsi_a:
+                # ─── بررسی نفوذهای میانی ───
+                segment_price = price_high[idx_a:idx_b + 1]
+                if np.max(segment_price) > price_a * 1.001:
+                    continue
+
+                divergences.append(Divergence(
+                    type=DivergenceType.HIDDEN_BEARISH,
+                    point_a=PivotPoint(idx_a, price_a, rsi_a),
+                    point_b=PivotPoint(idx_b, price_b, rsi_b),
+                ))
 
     return divergences
 
@@ -311,7 +346,7 @@ def scan_all_divergences(
     بررسی تمام انواع واگرایی در یک DataFrame
 
     Args:
-        df: DataFrame شامل ستون‌های 'close' و 'rsi'
+        df: DataFrame شامل ستون‌های 'close' و 'rsi' (و اختیاری 'high', 'low')
         symbol: نماد (برای اطلاعات سیگنال)
         timeframe: تایم‌فریم (برای اطلاعات سیگنال)
         pivot_order: حساسیت پیوت
@@ -323,28 +358,30 @@ def scan_all_divergences(
         logger.error("DataFrame باید ستون‌های 'close' و 'rsi' داشته باشد.")
         return []
 
-    # حذف NaN ها
     valid = df.dropna(subset=["close", "rsi"]).copy()
     if len(valid) < pivot_order * 2 + 1:
         logger.warning(f"داده کافی نیست ({len(valid)} کندل). حداقل {pivot_order * 2 + 1} لازم است.")
         return []
 
-    price = valid["close"].values
+    has_high_low = "high" in valid.columns and "low" in valid.columns
+    price_close = valid["close"].values
+    price_high = valid["high"].values if has_high_low else price_close
+    price_low = valid["low"].values if has_high_low else price_close
     rsi = valid["rsi"].values
 
-    # پیدا کردن پیوت‌ها
-    peaks = find_peaks(price, order=pivot_order)
-    troughs = find_troughs(price, order=pivot_order)
+    # پیدا کردن پیوت‌ها (قله از روی High و دره از روی Low)
+    peaks = find_peaks(price_high, order=pivot_order)
+    troughs = find_troughs(price_low, order=pivot_order)
 
     logger.debug(f"{symbol} {timeframe}: {len(peaks)} قله، {len(troughs)} دره یافت شد.")
 
     # بررسی همه انواع واگرایی
     all_divergences: list[Divergence] = []
 
-    all_divergences.extend(detect_regular_bullish(price, rsi, troughs))
-    all_divergences.extend(detect_regular_bearish(price, rsi, peaks))
-    all_divergences.extend(detect_hidden_bullish(price, rsi, troughs))
-    all_divergences.extend(detect_hidden_bearish(price, rsi, peaks))
+    all_divergences.extend(detect_regular_bullish(price_low, rsi, troughs))
+    all_divergences.extend(detect_regular_bearish(price_high, rsi, peaks))
+    all_divergences.extend(detect_hidden_bullish(price_low, rsi, troughs))
+    all_divergences.extend(detect_hidden_bearish(price_high, rsi, peaks))
 
     # تنظیم اطلاعات نماد و تایم‌فریم و تعداد کندل
     total = len(valid)
@@ -362,3 +399,4 @@ def scan_all_divergences(
         logger.debug(f"بدون واگرایی برای {symbol} ({timeframe})")
 
     return all_divergences
+
