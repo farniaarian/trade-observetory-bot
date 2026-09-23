@@ -7,3 +7,4 @@ bot.log
 .DS_Store
 venv/
 .venv/
+user_settings.json
