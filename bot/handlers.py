@@ -58,13 +58,13 @@ def get_user_data(context: ContextTypes.DEFAULT_TYPE) -> dict:
 
         # بارگذاری تایم‌فریم‌ها
         if saved.get("timeframes") and len(saved["timeframes"]) > 0:
-            context.user_data["timeframes"] = saved["timeframes"]
+            context.user_data["timeframes"] = set(saved["timeframes"]) | set(DEFAULT_TIMEFRAMES)
         else:
             context.user_data["timeframes"] = set(DEFAULT_TIMEFRAMES)
 
         # بارگذاری نوع واگرایی
         if saved.get("divergence_types") and len(saved["divergence_types"]) > 0:
-            context.user_data["divergence_types"] = saved["divergence_types"]
+            context.user_data["divergence_types"] = set(saved["divergence_types"]) | set(DEFAULT_DIVERGENCE_TYPES)
         else:
             context.user_data["divergence_types"] = set(DEFAULT_DIVERGENCE_TYPES)
 
