@@ -44,7 +44,7 @@ AVAILABLE_TIMEFRAMES = {
     "D1":  {"label": "روزانه",    "minutes": 1440},
 }
 
-DEFAULT_TIMEFRAMES = ["M15", "H1"]
+DEFAULT_TIMEFRAMES = ["M1", "M2", "M5", "M15", "H1"]
 
 # ───────────────────────── Divergence Type Filter ───────────
 # انواع واگرایی قابل انتخاب
