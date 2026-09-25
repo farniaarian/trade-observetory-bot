@@ -34,6 +34,8 @@ DEFAULT_SYMBOLS = ["NZDJPY", "EURUSD", "GBPCHF", "AUDCAD", "EURGBP", "XAUUSD", "
 # ───────────────────────── Timeframes ───────────────────────
 # مپینگ تایم‌فریم‌ها
 AVAILABLE_TIMEFRAMES = {
+    "M1":  {"label": "۱ دقیقه",   "minutes": 1},
+    "M2":  {"label": "۲ دقیقه",   "minutes": 2},
     "M5":  {"label": "۵ دقیقه",   "minutes": 5},
     "M15": {"label": "۱۵ دقیقه",  "minutes": 15},
     "M30": {"label": "۳۰ دقیقه",  "minutes": 30},
@@ -52,8 +54,8 @@ AVAILABLE_DIVERGENCE_TYPES = {
     "hidden":  {"label": "واگرایی مخفی (Hidden)",  "emoji": "🔮"},
 }
 
-# پیش‌فرض: فقط واگرایی‌های معمولی
-DEFAULT_DIVERGENCE_TYPES = ["regular"]
+# پیش‌فرض: هر دو نوع واگرایی فعال باشند
+DEFAULT_DIVERGENCE_TYPES = ["regular", "hidden"]
 
 # ───────────────────────── RSI Settings ─────────────────────
 RSI_PERIOD = 14                # دوره RSI
@@ -100,6 +102,8 @@ YFINANCE_SYMBOL_MAP = {
 
 # مپینگ تایم‌فریم به interval در yfinance
 YFINANCE_INTERVAL_MAP = {
+    "M1":  "1m",
+    "M2":  "2m",
     "M5":  "5m",
     "M15": "15m",
     "M30": "30m",
@@ -110,6 +114,8 @@ YFINANCE_INTERVAL_MAP = {
 
 # مپینگ تایم‌فریم به period در yfinance (چقدر تاریخچه)
 YFINANCE_PERIOD_MAP = {
+    "M1":  "5d",
+    "M2":  "5d",
     "M5":  "5d",
     "M15": "10d",
     "M30": "30d",

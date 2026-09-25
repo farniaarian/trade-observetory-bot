@@ -104,6 +104,7 @@ def _init_mt5_timeframe_map():
         import MetaTrader5 as mt5
         _MT5_TIMEFRAME_MAP = {
             "M1":  mt5.TIMEFRAME_M1,
+            "M2":  mt5.TIMEFRAME_M2,
             "M5":  mt5.TIMEFRAME_M5,
             "M15": mt5.TIMEFRAME_M15,
             "M30": mt5.TIMEFRAME_M30,

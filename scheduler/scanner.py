@@ -130,6 +130,8 @@ class DivergenceScanner:
         - D1: نقطه B در ۸ کندل اخیر
         """
         freshness_map = {
+            "M1":  40,
+            "M2":  35,
             "M5":  30,
             "M15": 25,
             "M30": 20,
